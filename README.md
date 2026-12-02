@@ -8,7 +8,7 @@ Lumen AI is a responsive college helpdesk that uses retrieval-augmented generati
 
 - Python 3.11 or newer
 - Node.js 22 or newer and npm
-- A Gemini API key and model name for generated answers
+- A Groq API key for generated answers. The free plan has usage limits.
 
 ## Setup on Windows
 
@@ -21,7 +21,7 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and set `GEMINI_API_KEY`, `GEMINI_MODEL`, and a private `SECRET_KEY`. Set a private `ADMIN_API_KEY` before using protected admin endpoints. Keep `.env` private; it is ignored by Git.
+Edit `.env` and set `GROQ_API_KEY` and a private `SECRET_KEY`. `GROQ_MODEL` defaults to `openai/gpt-oss-20b`. Create a key at <https://console.groq.com/keys>. The Groq Free plan has rate limits; check your account's limits before deployment. Set a private `ADMIN_API_KEY` before using protected admin endpoints. Keep `.env` private; it is ignored by Git.
 
 Install the frontend dependencies and build the production interface:
 

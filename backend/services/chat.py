@@ -8,7 +8,7 @@ from typing import Protocol
 
 from backend.services.llm import (
     GeneratedAnswer,
-    GeminiAnswerGenerator,
+    GroqAnswerGenerator,
 )
 from backend.services.vector_store import SearchResult, search_chunks
 
@@ -131,7 +131,7 @@ def answer_question(
             confidence="high",
         )
 
-    generate = generator or GeminiAnswerGenerator()
+    generate = generator or GroqAnswerGenerator()
     generation_started = perf_counter()
     generated = generate.generate(normalized_question, evidence)
     logger.info("AI answer generation completed in %.3fs.", perf_counter() - generation_started)

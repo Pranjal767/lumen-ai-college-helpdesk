@@ -17,7 +17,7 @@ from backend.services.conversation_history import (
     save_exchange,
 )
 from backend.services.embeddings import EmbeddingError
-from backend.services.llm import AnswerGenerationError, GeminiConfigurationError
+from backend.services.llm import AnswerGenerationError, GroqConfigurationError
 from backend.services.vector_store import VectorIndexError
 
 chat_blueprint = Blueprint("chat", __name__)
@@ -94,7 +94,7 @@ def post_chat():
 
     try:
         result = answer_question(question)
-    except (VectorIndexError, EmbeddingError, GeminiConfigurationError) as error:
+    except (VectorIndexError, EmbeddingError, GroqConfigurationError) as error:
         return _error_response("CHAT_UNAVAILABLE", str(error), 503)
     except (AnswerGenerationError, CitationValidationError) as error:
         return _error_response("ANSWER_GENERATION_FAILED", str(error), 502)
