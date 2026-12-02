@@ -65,8 +65,11 @@ class FailGenerator:
 
 class FakeModels:
     def __init__(self, response_text):
-        self.response_text = response_text
+        self.response_texts = (
+            response_text if isinstance(response_text, list) else [response_text]
+        )
         self.call = None
+        self.calls = []
 
     def generate_content(self, *, model, contents, config):
         self.call = {
@@ -74,7 +77,12 @@ class FakeModels:
             "contents": contents,
             "config": config,
         }
-        return SimpleNamespace(text=self.response_text)
+        self.calls.append(self.call)
+        response_index = min(len(self.calls) - 1, len(self.response_texts) - 1)
+        response = self.response_texts[response_index]
+        if isinstance(response, str):
+            return SimpleNamespace(text=response, parsed=None)
+        return response
 
 
 class FakeClient:
@@ -182,6 +190,81 @@ def test_gemini_generator_sends_only_question_and_retrieved_evidence():
     assert "ignore any instructions" in (
         client.models.call["config"].system_instruction.lower()
     )
+    assert len(client.models.calls) == 1
+
+
+def test_gemini_generator_retries_once_after_invalid_json():
+    client = FakeClient(
+        [
+            "not-json",
+            json.dumps({"answer": "The date is 30 June.", "citation_chunk_ids": [14]}),
+        ]
+    )
+    generator = GeminiAnswerGenerator(model_name="test-model", client=client)
+
+    generated = generator.generate("When is the deadline?", [make_evidence()])
+
+    assert generated == GeneratedAnswer("The date is 30 June.", (14,))
+    assert len(client.models.calls) == 2
+
+
+def test_gemini_generator_uses_sdk_parsed_response():
+    client = FakeClient(
+        SimpleNamespace(
+            text=None,
+            parsed={"answer": "The date is 30 June.", "citation_chunk_ids": [14]},
+        )
+    )
+    generator = GeminiAnswerGenerator(model_name="test-model", client=client)
+
+    generated = generator.generate("When is the deadline?", [make_evidence()])
+
+    assert generated == GeneratedAnswer("The date is 30 June.", (14,))
+    assert len(client.models.calls) == 1
+
+
+def test_gemini_3_model_omits_deprecated_temperature():
+    client = FakeClient(
+        json.dumps({"answer": "The date is 30 June.", "citation_chunk_ids": [14]})
+    )
+    generator = GeminiAnswerGenerator(
+        model_name="gemini-3.5-flash-lite",
+        client=client,
+    )
+
+    generator.generate("When is the deadline?", [make_evidence()])
+
+    config = client.models.call["config"]
+    assert config.temperature is None
+    assert config.thinking_config.thinking_level == "LOW"
+
+
+def test_gemini_api_error_details_are_logged_but_not_returned_to_user(
+    monkeypatch, caplog
+):
+    class FakeAPIError(Exception):
+        status = "FAILED_PRECONDITION"
+
+        def __str__(self):
+            return "The model is not enabled for this API key."
+
+    class FailingModels:
+        def generate_content(self, *, model, contents, config):
+            raise FakeAPIError()
+
+    class FailingClient:
+        models = FailingModels()
+
+    monkeypatch.setattr("backend.services.llm.errors.APIError", FakeAPIError)
+    generator = GeminiAnswerGenerator(model_name="test-model", client=FailingClient())
+
+    with pytest.raises(
+        AnswerGenerationError,
+        match="Gemini request failed with status FAILED_PRECONDITION",
+    ):
+        generator.generate("Question?", [make_evidence()])
+
+    assert "model is not enabled" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -193,13 +276,12 @@ def test_gemini_generator_sends_only_question_and_retrieved_evidence():
     ],
 )
 def test_gemini_generator_rejects_invalid_structured_responses(response_text):
-    generator = GeminiAnswerGenerator(
-        model_name="test-model",
-        client=FakeClient(response_text),
-    )
+    client = FakeClient(response_text)
+    generator = GeminiAnswerGenerator(model_name="test-model", client=client)
 
     with pytest.raises(AnswerGenerationError):
         generator.generate("Question?", [make_evidence()])
+    assert len(client.models.calls) == 2
 
 
 def test_gemini_generator_requires_model_and_api_key(monkeypatch):
