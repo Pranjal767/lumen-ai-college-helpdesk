@@ -109,3 +109,5 @@ data/                     Local SQLite database and generated vector index (igno
 - `GET /api/v1/conversations/<id>?session_id=...` — load one conversation.
 
 The admin endpoints require the configured admin key. The backend is responsible for all model calls; API credentials must never be placed in frontend code.
+
+Co-Authored by @dhruvn-19
